@@ -38,7 +38,7 @@ export default function SettingsPage({
       const b = await makeBackup(db);
       download(
         b,
-        "漫屿完整备份-" + new Date().toISOString().slice(0, 10) + ".zip",
+        "Traveler完整备份-" + new Date().toISOString().slice(0, 10) + ".zip",
         "application/zip",
       );
       setToast("完整备份已导出");
@@ -52,7 +52,7 @@ export default function SettingsPage({
     if (
       !file ||
       !confirm(
-        "导入备份将替换此浏览器里的全部漫屿数据。建议先导出当前备份。确定继续？",
+        "导入备份将替换此浏览器里的全部Traveler数据。建议先导出当前备份。确定继续？",
       )
     )
       return;
@@ -225,8 +225,8 @@ export default function SettingsPage({
         <section className="settings-card">
           <div className="settings-card-head">
             <div>
-              <span className="section-kicker">ABOUT MANYU</span>
-              <h2>漫屿 · V1.0.0</h2>
+              <span className="section-kicker">ABOUT TRAVELER</span>
+              <h2>Traveler · V1.0.0</h2>
             </div>
           </div>
           <div className="about-lines">

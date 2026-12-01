@@ -259,7 +259,7 @@ function App() {
   if (fatal)
     return (
       <div className="startup">
-        <h1>暂时无法打开漫屿</h1>
+        <h1>暂时无法打开Traveler</h1>
         <p>{fatal}</p>
         <button onClick={() => location.reload()}>重新加载</button>
       </div>
@@ -268,7 +268,7 @@ function App() {
     return (
       <div className="startup">
         <span className="brand-mark">✦</span>
-        <p>正在打开你的漫屿…</p>
+        <p>正在打开你的Traveler…</p>
       </div>
     );
   return (
@@ -359,7 +359,7 @@ function Sidebar({ page, setPage, profile }) {
     <aside className="sidebar">
       <div className="brand">
         <span className="brand-mark">✦</span>
-        <span>漫屿</span>
+        <span>Traveler</span>
       </div>
       <div className="brand-sub">把生活留在风景里</div>
       <nav>
@@ -425,7 +425,7 @@ function Topbar({ page, search, setSearch, setModal }) {
                   year: "numeric",
                 })
                 .toUpperCase()
-            : "漫屿 / " + item?.[1]}
+            : "Traveler / " + item?.[1]}
         </div>
         <h1>{page === "home" ? "把每一次出发，留在风景里" : item?.[1]}</h1>
       </div>
@@ -554,7 +554,7 @@ function Home({ state, setPage, setSelected }) {
         ) : (
           <Empty
             title="你的第一段旅途还在等你"
-            text="上传照片或视频，把此刻留在漫屿。"
+            text="上传照片或视频，把此刻留在Traveler。"
             action={() => setPage("records")}
           />
         )}
@@ -588,7 +588,7 @@ function Home({ state, setPage, setSelected }) {
         </div>
       </section>
       <footer className="page-footer">
-        <span>漫屿 MANYU</span>
+        <span>Traveler</span>
         <span>让每一段旅途，有迹可循。</span>
         <span>LOCAL FIRST · MADE FOR MEMORIES</span>
       </footer>

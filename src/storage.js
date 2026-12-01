@@ -47,7 +47,7 @@ export async function makeBackup(db) {
 export async function restoreBackup(db, bytes) {
   const zip = await JSZip.loadAsync(bytes);
   const entry = zip.file("manifest.json");
-  if (!entry) throw new Error("不是漫屿备份文件");
+  if (!entry) throw new Error("不是Traveler备份文件");
   const data = JSON.parse(await entry.async("string"));
   if (
     data.format !== "manyu" ||

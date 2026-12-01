@@ -116,7 +116,7 @@ export async function exportVideo(
     recorder.stop();
     const blob = await finished;
     if (blob.size < 1000) throw Error("编码器没有生成有效画面，请重试（" + blob.size + " 字节）");
-    const name = (options.name || "漫屿旅行电影").replace(/[\\/:*?"<>|]/g, "-");
+    const name = (options.name || "Traveler旅行电影").replace(/[\\/:*?"<>|]/g, "-");
     onProgress(100);
     return { blob, name: name + "." + (mime.includes("mp4") ? "mp4" : "webm") };
   } finally {

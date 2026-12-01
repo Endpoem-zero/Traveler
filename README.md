@@ -1,4 +1,4 @@
-# 漫屿 MANYU
+# Traveler
 
 本地优先的旅行影像记录 Web App。Concat 仅作为剪辑流程参考，界面与实现为独立的旅行摄影风格。
 
@@ -37,3 +37,9 @@ npm run preview
 Unsplash 图片：photo-1464822759023-fed622ff2c3b、photo-1476514525535-07fb3b4ae5f1、photo-1493976040374-85c8e12f0c0e、photo-1531366936337-7c912a4589a7。
 地球纹理：https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg
 地图：OpenStreetMap；地点搜索：Nominatim。
+
+## 项目命名与本地版本
+
+2026-12-01，项目统一更名为 Traveler。旧 V1.0.0 标签仍保留原始验收快照；当前提交包含新名称与参赛材料填写稿。为了读取已有个人数据，内部数据库名 `manyu-local-v1` 和备份格式标识 `manyu` 保持兼容。
+
+参赛材料位于 `参赛材料/Traveler参赛材料_填写稿/`，含六份 Word。团队身份信息及未执行验证明确标注为待补充或待测。材料仅在本地 Git 保存，尚未上传 GitHub。
