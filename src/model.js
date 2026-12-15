@@ -17,6 +17,18 @@ export function splitClip(clip, offset) {
     { ...clip, id: uid(), start: clip.start + offset },
   ];
 }
+export function moveClip(clips, from, to) {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= clips.length || to < 0 || to >= clips.length) return clips;
+  const next = [...clips];
+  const [clip] = next.splice(from, 1);
+  next.splice(to, 0, clip);
+  return next;
+}
+export function trimClip(clip, start, end, sourceDuration = Infinity) {
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end - start < 0.1) throw new Error("裁剪范围至少保留 0.1 秒");
+  if (end > sourceDuration) throw new Error("裁剪终点不能超过素材时长");
+  return { ...clip, start, end };
+}
 export function locateClip(clips, time) {
   let sum = 0;
   for (let i = 0; i < clips.length; i++) {
@@ -43,6 +55,22 @@ export function captionFor(place = "远方", theme = "自然", mood = "平静") 
   };
   return `${p}。${lines[theme] || lines.自然}${ending[mood] || ending.平静}`;
 }
+const landmarkCatalog = [
+  { keys: ["kyoto", "fushimi", "伏见", "稻荷"], name: "伏见稻荷大社", city: "京都，日本", summary: "千本鸟居沿山而上，是京都最具辨识度的古老神社之一。", cover: "/images/japan.jpg", confidence: 0.94 },
+  { keys: ["alps", "swiss", "瑞士", "阿尔卑斯"], name: "阿尔卑斯山", city: "因特拉肯，瑞士", summary: "雪峰、草甸与湖泊交织成一段适合慢慢行走的山野风景。", cover: "/images/alps.jpg", confidence: 0.91 },
+  { keys: ["aurora", "tromso", "northern", "极光", "特罗姆瑟"], name: "特罗姆瑟极光带", city: "特罗姆瑟，挪威", summary: "冬夜里流动的北极光，是旅途中最难忘的一束自然光。", cover: "/images/aurora.jpg", confidence: 0.88 },
+  { keys: ["lake", "dolomite", "湖", "多洛米蒂"], name: "多洛米蒂湖区", city: "意大利", summary: "清澈湖面映着山体轮廓，适合在岸边留住一整个下午。", cover: "/images/lake.jpg", confidence: 0.84 },
+];
+export function identifyLandmark(input = "") {
+  const text = String(input).toLowerCase();
+  return landmarkCatalog.find((item) => item.keys.some((key) => text.includes(key.toLowerCase()))) || {
+    name: "待确认的风景",
+    city: "Traveler 识图库",
+    summary: "这张照片很有旅行感，补充文件名或地点后可以获得更准确的识别结果。",
+    cover: "/images/earth.jpg",
+    confidence: 0.52,
+  };
+}
 export const filterStyle = (c = {}) =>
   `brightness(${c.brightness ?? 100}%) contrast(${c.contrast ?? 100}%) saturate(${c.saturation ?? 100}%) sepia(${Math.max(0, c.warmth ?? 0)}%) hue-rotate(${Math.min(0, c.warmth ?? 0)}deg) grayscale(${c.mono ? 100 : 0}%)`;
 export function clipFromAsset(a) {
@@ -62,7 +90,8 @@ export function clipFromAsset(a) {
 }
 export function initialState() {
   return {
-    profile: { name: "旅行家", bio: "走慢一点，世界会更近一点。" },
+    profile: { name: "旅行家", bio: "走慢一点，世界会更近一点。", avatar: "", background: "aurora", customBackground: "" },
+    track: { lit: {}, last: null, total: 0 },
     records: [
       {
         id: "demo-1",

@@ -10,9 +10,13 @@ import {
 } from "../src/storage.js";
 import {
   splitClip,
+  moveClip,
+  trimClip,
   captionFor,
   validLocation,
   locateClip,
+  identifyLandmark,
+  initialState,
 } from "../src/model.js";
 test("records and original blobs survive reopening the database", async () => {
   const db = await openStore("test-reopen");
@@ -77,6 +81,16 @@ test("timeline switches media at exact boundary", () => {
     { index: 1, local: 0 },
   );
 });
+test("clip operations reorder the main track and keep trims within source bounds", () => {
+  const clips = [
+    { id: "a", start: 0, end: 4 },
+    { id: "b", start: 2, end: 8 },
+  ];
+  assert.deepEqual(moveClip(clips, 0, 1).map((clip) => clip.id), ["b", "a"]);
+  assert.deepEqual(trimClip(clips[1], 3, 7, 10), { ...clips[1], start: 3, end: 7 });
+  assert.throws(() => trimClip(clips[1], 7, 3, 10), /裁剪范围/);
+  assert.throws(() => trimClip(clips[1], 0, 11, 10), /素材时长/);
+});
 test("manual location rejects invalid coordinates and preserves zero", () => {
   assert.equal(validLocation(0, 0), true);
   assert.equal(validLocation(91, 20), false);
@@ -84,6 +98,20 @@ test("manual location rejects invalid coordinates and preserves zero", () => {
 });
 test("local caption uses explicit place and does not claim image recognition", () => {
   assert.match(captionFor("京都", "自然", "平静"), /京都/);
+});
+
+test("landmark recognition matches common travel photo hints", () => {
+  const result = identifyLandmark("kyoto-fushimi-inari.jpg");
+  assert.equal(result.name, "伏见稻荷大社");
+  assert.equal(result.city, "京都，日本");
+  assert.ok(result.confidence >= 0.8);
+});
+
+test("profile ships with avatar and background preferences", () => {
+  const state = initialState();
+  assert.equal(state.profile.avatar, "");
+  assert.equal(state.profile.background, "aurora");
+  assert.equal(state.profile.customBackground, "");
 });
 
 test('malformed note entries do not replace current records',async()=>{

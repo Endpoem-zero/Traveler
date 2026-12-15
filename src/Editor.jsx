@@ -15,7 +15,7 @@ import {
   Check,
   X,
 } from "lucide-react";
-import { clipFromAsset, splitClip, locateClip } from "./model.js";
+import { clipFromAsset, splitClip, locateClip, moveClip, trimClip } from "./model.js";
 import {
   loadMedia,
   drawTimeline,
@@ -126,7 +126,7 @@ export default function Editor({
       el.currentTime = el.duration ? time % el.duration : 0;
     if (playing) el.play().catch(() => {});
     else el.pause();
-  }, [time, playing, state.volume]);
+  }, [time, playing, state.volume, state.musicId]);
   const patch = (value) =>
     setState((s) => ({
       ...s,
@@ -180,14 +180,23 @@ export default function Editor({
   };
   const reorder = (from, to) => {
     if (to < 0 || to >= clips.length) return;
-    const list = [...clips];
-    const [item] = list.splice(from, 1);
-    list.splice(to, 0, item);
+    const list = moveClip(clips, from, to);
     setState((s) => ({ ...s, clips: list }));
     setActive(to);
-    setTime(0);
+    setTime(list.slice(0, to).reduce((sum, c) => sum + c.end - c.start, 0));
     setPlaying(false);
   };
+  const trim = (start, end) => {
+    if (!clip) return;
+    try {
+      const next = trimClip(clip, start, end, asset?.type.startsWith("video") ? asset.duration : 60);
+      setState((s) => ({ ...s, clips: s.clips.map((c, i) => i === active ? next : c) }));
+      setPlaying(false);
+      setTime(clips.slice(0, active).reduce((sum, c) => sum + c.end - c.start, 0));
+    } catch (e) { setToast(e.message); }
+  };
+  const clipOffset = clips.slice(0, active).reduce((sum, c) => sum + c.end - c.start, 0);
+  const sourceLimit = asset?.type.startsWith("video") ? asset.duration : 60;
   const exporting = progress !== null;
   useEffect(
     () => () => {
@@ -242,7 +251,7 @@ export default function Editor({
   const importMusic = async (files) => {
     try {
       const next = await importFiles(files, false, true);
-      if (next[0]) setState((s) => ({ ...s, musicId: next[0].id }));
+      if (next[0]) { setState((s) => ({ ...s, musicId: next[0].id })); setToast("本地音乐已加入配乐轨"); }
     } catch (e) {
       setToast(e.message);
     }
@@ -339,7 +348,7 @@ export default function Editor({
               </span>
             </div>
             <div className="inspector-tabs">
-              {["调整", "文字", "音乐"].map((t) => (
+              {["调整", "裁剪", "文字", "音乐"].map((t) => (
                 <button
                   key={t}
                   onClick={() => setTab(t)}
@@ -384,7 +393,28 @@ export default function Editor({
                 <small>配乐会从头播放并循环。视频原声保留。</small>
               </div>
             ) : clip ? (
-              tab === "文字" ? (
+              tab === "裁剪" ? (
+                <div className="inspector-section trim-panel">
+                  <strong>{clip.name}</strong>
+                  <small>保留选中区间，片段自动连续拼接。至少保留 0.1 秒。</small>
+                  <label>起点 · {clip.start.toFixed(1)} 秒
+                    <input aria-label="裁剪起点滑块" type="range" min="0" max={Math.max(0, clip.end - 0.1)} step="0.1" value={clip.start} onChange={(e) => trim(Number(e.target.value), clip.end)} />
+                  </label>
+                  <label>终点 · {clip.end.toFixed(1)} 秒
+                    <input aria-label="裁剪终点滑块" type="range" min={clip.start + 0.1} max={sourceLimit} step="0.1" value={clip.end} onChange={(e) => trim(clip.start, Number(e.target.value))} />
+                  </label>
+                  <div className="trim-inputs">
+                    <label>起点 / 秒<input aria-label="裁剪起点" type="number" min="0" step="0.1" value={clip.start} onChange={(e) => trim(Number(e.target.value), clip.end)} /></label>
+                    <label>终点 / 秒<input aria-label="裁剪终点" type="number" max={sourceLimit} step="0.1" value={clip.end} onChange={(e) => trim(clip.start, Number(e.target.value))} /></label>
+                  </div>
+                  <div className="trim-actions">
+                    <button className="upload-btn" disabled={time - clipOffset < 0.1 || time - clipOffset > clip.end - clip.start - 0.1} onClick={() => trim(clip.start + time - clipOffset, clip.end)}>播放头设为起点</button>
+                    <button className="upload-btn" disabled={time - clipOffset < 0.1 || time - clipOffset > clip.end - clip.start} onClick={() => trim(clip.start, clip.start + time - clipOffset)}>播放头设为终点</button>
+                    <button className="text-btn" onClick={() => trim(0, asset?.duration || 4)}><RotateCcw size={14} /> 恢复完整片段</button>
+                  </div>
+                  <small>保留时长 {(clip.end - clip.start).toFixed(1)} 秒 · {asset?.type.startsWith("video") ? `原素材 ${asset.duration.toFixed(1)} 秒` : "照片可调整停留时长"}</small>
+                </div>
+              ) : tab === "文字" ? (
                 <div className="inspector-section">
                   <label>
                     片段字幕
@@ -539,9 +569,11 @@ export default function Editor({
         <div className="timeline">
           <div className="timeline-head">
             <span>
-              时间线 <small>· {clips.length} 个片段 · 拖动排序</small>
+              主轨拼接 <small>· {clips.length} 个片段 · 拖动排序后自动拼接</small>
             </span>
             <div>
+              <button className="upload-btn" disabled={!clip} onClick={() => setTab("裁剪")}>裁剪</button>
+              <button className="upload-btn" onClick={() => setTab("音乐")}><Music2 size={14} /> 添加音乐</button>
               <button
                 title="在播放头处分割"
                 className="icon-btn"
@@ -595,7 +627,12 @@ export default function Editor({
             </div>
           </div>
           {clips.length ? (
-            <div className="timeline-track">
+            <div className="edit-track-scroll"><div className="edit-track-content" style={{ width: Math.max(640, total * 32) }}>
+              <div className="edit-ruler" aria-label="时间线刻度" onClick={(e) => { const rect = e.currentTarget.getBoundingClientRect(); seek(Math.max(0, Math.min(total, (e.clientX - rect.left) / rect.width * total))); }}>
+                {Array.from({ length: 9 }, (_, i) => <span key={i}>{clock(total * i / 8)}</span>)}
+              </div>
+              <div className="edit-playhead" style={{ left: `${total ? time / total * 100 : 0}%` }} />
+              <div className="timeline-track">
               {clips.map((c, i) => {
                 const a = assets.find((x) => x.id === c.assetId);
                 return (
@@ -616,6 +653,8 @@ export default function Editor({
                         reorder(from, i);
                     }}
                     key={c.id}
+                    style={{ width: `${(c.end - c.start) / total * 100}%` }}
+                    aria-label={`片段 ${i + 1}：${c.name}`}
                     className={i === active ? "clip selected" : "clip"}
                     onClick={() => choose(i)}
                   >
@@ -627,13 +666,19 @@ export default function Editor({
                   </button>
                 );
               })}
-            </div>
+              </div>
+            </div></div>
           ) : (
             <div className="timeline-empty">
               <span>让回忆在这里连接起来</span>
               <small>导入素材后，可排序、裁剪和分割</small>
             </div>
           )}
+          <button className="music-track" onClick={() => setTab("音乐")}>
+            <Music2 size={18} />
+            <span>{musicAsset ? musicAsset.name : "＋ 添加本地音乐"}</span>
+            <small>{musicAsset ? `循环配乐 · 音量 ${Math.round((state.volume ?? 0.5) * 100)}%` : "独立音乐轨 · 支持自选音频"}</small>
+          </button>
         </div>
         {assets.some((a) => !a.type.startsWith("audio")) && (
           <div className="asset-library">
@@ -695,7 +740,7 @@ export default function Editor({
           </div>
         </div>
       )}
-      {musicAsset && <audio ref={music} src={musicAsset.url} loop />}
+      {musicAsset && <audio key={musicAsset.id} ref={music} src={musicAsset.url} loop />}
       {exporting && (
         <div className="export-progress">
           <span>正在本机编码 {progress}% · 请保持页面前台</span>

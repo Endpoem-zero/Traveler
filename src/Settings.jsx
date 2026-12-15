@@ -22,6 +22,25 @@ export default function SettingsPage({
   const [busy, setBusy] = useState(""),
     [persistent, setPersistent] = useState(false),
     [estimate, setEstimate] = useState(null);
+  const backgrounds = [
+    ["aurora", "极光", "/images/aurora.jpg"],
+    ["lake", "湖泊", "/images/lake.jpg"],
+    ["alps", "山脉", "/images/alps.jpg"],
+    ["japan", "日本", "/images/japan.jpg"],
+    ["earth", "星空", "/images/earth.jpg"],
+  ];
+  const setAvatar = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setState((s) => ({ ...s, profile: { ...s.profile, avatar: reader.result } }));
+    reader.readAsDataURL(file);
+  };
+  const setBackground = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setState((s) => ({ ...s, profile: { ...s.profile, background: "custom", customBackground: reader.result } }));
+    reader.readAsDataURL(file);
+  };
   useEffect(() => {
     navigator.storage?.persisted?.().then(setPersistent);
     navigator.storage?.estimate?.().then(setEstimate);
@@ -98,9 +117,7 @@ export default function SettingsPage({
             <ShieldCheck size={20} />
           </div>
           <div className="profile-edit">
-            <div className="avatar large">
-              {state.profile.name?.slice(0, 1) || "旅"}
-            </div>
+            <label className="avatar large avatar-picker">{state.profile.avatar ? <img src={state.profile.avatar} alt="当前头像" /> : state.profile.name?.slice(0, 1) || "旅"}<input type="file" accept="image/*" onChange={(e) => setAvatar(e.target.files[0])} /></label>
             <div>
               <input
                 aria-label="昵称"
@@ -126,6 +143,7 @@ export default function SettingsPage({
               />
             </div>
           </div>
+          <div className="background-picker"><span>背景氛围</span><div>{backgrounds.map(([id, label, image]) => <button key={id} className={`${state.profile.background === id ? "selected " : ""}${id === "earth" ? "stars-option" : ""}`} style={id === "earth" ? undefined : { backgroundImage: `url(${image})` }} onClick={() => setState((s) => ({ ...s, profile: { ...s.profile, background: id } }))}>{label}</button>)}<label className={`custom-background ${state.profile.background === "custom" ? "selected" : ""}`} style={state.profile.customBackground ? { backgroundImage: `url(${state.profile.customBackground})` } : undefined}>自定义<input type="file" accept="image/*" onChange={(e) => setBackground(e.target.files[0])} /></label></div></div>
           <p className="settings-help">
             这里是你的本地个人空间。无需注册，也没有人打扰。
           </p>

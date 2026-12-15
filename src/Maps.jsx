@@ -209,6 +209,7 @@ export function TravelMap({
   focus,
   pick,
   onRecord,
+  lit,
   height = 420,
 }) {
   const ref = useRef(),
@@ -246,11 +247,36 @@ export function TravelMap({
         .bindTooltip(popup)
         .on("click", () => recordRef.current?.(r));
     });
-    if (located.length)
+    // 已点亮的区域：按 0.002° 网格绘制半透明方块
+    const litCells = Object.values(lit || {});
+    if (litCells.length) {
+      const STEP = 0.002;
+      const renderer = L.canvas({ padding: 0.5 });
+      litCells.forEach((c) => {
+        if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return;
+        L.rectangle(
+          [
+            [c.lat - STEP / 2, c.lng - STEP / 2],
+            [c.lat + STEP / 2, c.lng + STEP / 2],
+          ],
+          {
+            renderer,
+            stroke: false,
+            fillColor: "#5b7cfa",
+            fillOpacity: 0.32,
+            interactive: false,
+          },
+        ).addTo(map);
+      });
+    }
+    if (litCells.length) {
       map.fitBounds(
-        located.map((r) => [r.lat, r.lon]),
-        { padding: [45, 45], maxZoom: 7 },
+        litCells.map((c) => [c.lat, c.lng]),
+        { padding: [45, 45], maxZoom: 16 },
       );
+    } else if (located.length) {
+      map.fitBounds(located.map((r) => [r.lat, r.lon]), { padding: [45, 45], maxZoom: 7 });
+    }
     if (pickRef.current)
       map.on("click", (e) => {
         if (chosen) chosen.remove();
@@ -269,7 +295,7 @@ export function TravelMap({
       map.remove();
       mapRef.current = null;
     };
-  }, [records]);
+  }, [records, lit]);
   useEffect(() => {
     if (focus && validLocation(focus.lat, focus.lon) && mapRef.current) {
       const map = mapRef.current;

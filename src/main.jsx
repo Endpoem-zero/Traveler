@@ -29,8 +29,10 @@ import {
   MoreHorizontal,
   X,
   SunMedium,
+  Camera,
 } from "lucide-react";
 import { Globe, TravelMap } from "./Maps.jsx";
+import { recordPoint, litCount, litCells, watchPosition, isGeolocationAvailable } from "./track.js";
 import exifr from "exifr";
 import {
   openStore,
@@ -55,9 +57,11 @@ import Records from "./Records.jsx";
 import Notes from "./Notes.jsx";
 import SettingsPage from "./Settings.jsx";
 import { mediaInfo } from "./media.js";
+import Recognize from "./Recognize.jsx";
 
 const nav = [
   ["home", "总览", Globe2],
+  ["recognize", "识图", Camera],
   ["records", "记录", ImagePlus],
   ["footprints", "足迹", MapPin],
   ["editor", "剪辑", Film],
@@ -87,7 +91,8 @@ function App() {
         const r = await readState(d);
         if (cancelled) return;
         if (r.state) {
-          setState({ ...initialState(), ...r.state });
+          const seed = initialState();
+          setState({ ...seed, ...r.state, profile: { ...seed.profile, ...(r.state.profile || {}) } });
           setAssets(r.assets);
           savedAssetIds.current = new Set(r.assets.map((a) => a.id));
         } else await saveState(d, initialState(), []);
@@ -267,12 +272,12 @@ function App() {
   if (!db)
     return (
       <div className="startup">
-        <span className="brand-mark">✦</span>
+        <span className="brand-mark"><img src="/images/logo.png" alt="Traveler" /></span>
         <p>正在打开你的Traveler…</p>
       </div>
     );
   return (
-    <div className="app-shell">
+    <div className={`app-shell bg-${state.profile.background || "aurora"}`} style={state.profile.background === "custom" && state.profile.customBackground ? { backgroundImage: `url(${state.profile.customBackground})` } : undefined}>
       <div className="ambient ambient-a" />
       <div className="ambient ambient-b" />
       <Sidebar page={page} setPage={navigate} profile={state.profile} />
@@ -293,6 +298,7 @@ function App() {
             setSelected={setSelected}
           />
         )}{" "}
+        {page === "recognize" && <Recognize setPage={navigate} setToast={setToast} />}{" "}
         {page === "records" && (
           <Records
             state={viewState}
@@ -312,6 +318,8 @@ function App() {
             setPage={navigate}
             setSelected={setSelected}
             selected={selected}
+            setState={setState}
+            setToast={setToast}
           />
         )}{" "}
         {page === "editor" && (
@@ -358,7 +366,7 @@ function Sidebar({ page, setPage, profile }) {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <span className="brand-mark">✦</span>
+        <span className="brand-mark"><img src="/images/logo.png" alt="Traveler" /></span>
         <span>Traveler</span>
       </div>
       <div className="brand-sub">把生活留在风景里</div>
@@ -384,7 +392,7 @@ function Sidebar({ page, setPage, profile }) {
           </div>
         </div>
         <div className="profile-mini">
-          <div className="avatar">{profile.name?.slice(0, 1) || "旅"}</div>
+          <div className="avatar">{profile.avatar ? <img src={profile.avatar} alt="" /> : profile.name?.slice(0, 1) || "旅"}</div>
           <div>
             <strong>{profile.name}</strong>
             <span>{profile.bio?.slice(0, 12)}…</span>
@@ -620,9 +628,44 @@ function RecordCard({ r, setSelected, setPage }) {
     </button>
   );
 }
-function Footprints({ state, setPage, setSelected, selected }) {
+function Footprints({ state, setPage, setSelected, selected, setState, setToast }) {
   const [mode, setMode] = useState(selected ? "map" : "globe"),
     [focus, setFocus] = useState(state.records.find((r) => r.id === selected));
+  const [tracking, setTracking] = useState(false);
+  const [gpsState, setGpsState] = useState("stopped");
+  const [gpsError, setGpsError] = useState("");
+  const stopRef = useRef(null);
+
+  const track = state.track || { lit: {}, last: null, total: 0 };
+  const litN = litCount(track);
+
+  useEffect(() => () => stopRef.current?.(), []);
+
+  function startTracking() {
+    setGpsError("");
+    if (!isGeolocationAvailable()) { setGpsError("当前浏览器不支持定位"); return; }
+    if (stopRef.current) return;
+    setTracking(true);
+    stopRef.current = watchPosition(
+      (lat, lng, accuracy) => {
+        setState((s) => {
+          const { track: t } = recordPoint(s.track, lat, lng, accuracy);
+          return { ...s, track: t };
+        });
+      },
+      (err) => {
+        setGpsError(err?.message || "定位失败");
+        setTracking(false);
+        stopRef.current = null;
+      },
+      setGpsState,
+    );
+  }
+  function stopTracking() {
+    stopRef.current?.();
+    stopRef.current = null;
+    setTracking(false);
+  }
   const openPoint = (r) => {
     setFocus(r);
     setMode("map");
@@ -650,10 +693,29 @@ function Footprints({ state, setPage, setSelected, selected }) {
           </button>
         </div>
       </div>
+      <div className="track-panel glass-panel">
+        <div className="track-info">
+          <span className="track-dot" data-on={tracking ? "1" : "0"} />
+          <div>
+            <strong>{tracking ? "正在点亮…" : "点亮足迹"}</strong>
+            <small>
+              {litN ? `已点亮 ${litN} 个区域` : "打开定位，走过的地方会被点亮"}
+              {track.last ? ` · 最后定位 ${track.last.lat.toFixed(4)}, ${track.last.lng.toFixed(4)}` : ""}
+            </small>
+          </div>
+        </div>
+        <button
+          className={tracking ? "btn-ghost" : "primary small"}
+          onClick={tracking ? stopTracking : startTracking}
+        >
+          {tracking ? "停止记录" : "开始点亮"}
+        </button>
+      </div>
+      {gpsError && <p className="track-error">定位不可用：{gpsError}。请确认已允许定位，并在 HTTPS 或 localhost 下访问。</p>}
       {mode === "globe" ? (
         <Globe records={state.records} onPick={openPoint} />
       ) : (
-        <TravelMap records={state.records} focus={focus} onRecord={setFocus} />
+        <TravelMap records={state.records} focus={focus} onRecord={setFocus} lit={state.track?.lit} />
       )}{" "}
       {focus && mode === "map" && (
         <button
