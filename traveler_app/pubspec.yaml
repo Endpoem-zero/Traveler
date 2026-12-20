@@ -1,0 +1,27 @@
+name: traveler_app
+description: "Traveler · 把生活留在风景里 —— Flutter 安卓壳，内嵌同款 Web 应用（本地资源内置）。"
+publish_to: 'none'
+version: 2.0.1+3
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_inappwebview: ^6.1.5
+  permission_handler: ^13.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/web/
+    - assets/web/assets/
+    - assets/web/icons/
+    - assets/web/images/

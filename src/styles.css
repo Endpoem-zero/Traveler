@@ -3275,3 +3275,39 @@ input::placeholder, textarea::placeholder { color: rgba(255,255,255,0.42); }
   color: var(--ink);
   cursor: pointer;
 }
+
+/* ---------- 本地视觉分析卡片 ---------- */
+.vision-card {
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 22px;
+  padding: 22px 26px;
+}
+.vision-head { margin-bottom: 12px; }
+.vision-head h3 { margin: 6px 0 0; font-size: 18px; letter-spacing: -.02em; }
+.vision-note { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 8px 0 0; }
+.vision-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.vision-tag {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  padding: 7px 12px; border-radius: 999px;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12);
+  font-size: 12px;
+}
+.vision-tag i { font-style: normal; font-size: 10px; color: var(--muted); }
+
+/* ---------- 已点亮城市列表 ---------- */
+.lit-cities {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 14px;
+}
+.lit-cities-label { font-size: 11px; color: var(--muted); margin-right: 2px; }
+.lit-city {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px;
+  background: rgba(255, 214, 137, 0.10);
+  border: 1px solid rgba(255, 214, 137, 0.28);
+  color: #ffd689; font-size: 12px;
+}
+.lit-dot { width: 6px; height: 6px; border-radius: 50%; background: #ffd689; display: block; }

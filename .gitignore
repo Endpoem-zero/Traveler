@@ -3,3 +3,15 @@ dist/
 .DS_Store
 
 *.bak
+
+# 本地构建/投稿中间产物（保留最终稿与源码）
+/Traveler-static-v1.0.0.zip
+/Traveler-v2.0.0-upload/
+/参赛材料/原始模板/
+/参赛材料/编制依据/
+/参赛材料/Traveler参赛材料_填写稿/
+/参赛材料/Traveler-六份参赛材料-填写稿/
+/参赛材料/*.zip
+
+# Android 构建产物
+traveler_app/android/build/

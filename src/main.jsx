@@ -32,7 +32,9 @@ import {
   Camera,
 } from "lucide-react";
 import { Globe, TravelMap } from "./Maps.jsx";
-import { recordPoint, litCount, litCells, watchPosition, isGeolocationAvailable } from "./track.js";
+import { recordPoint, lightCity, reverseCity, watchPosition, isGeolocationAvailable, litCities, litCount } from "./track.js";
+import { nearestCity } from "./cities.js";
+import { analyzeImage, suggestFromVision } from "./vision.js";
 import exifr from "exifr";
 import {
   openStore,
@@ -226,6 +228,32 @@ function App() {
         setPage("records");
         setModal(null);
         setToast("原始素材和记录已保存到本地");
+
+        // 后台本地视觉分析：有结果时自动补全主题/情绪/文案（不阻塞导入）
+        const firstImage = next.find((a) => a.type.startsWith("image"));
+        if (firstImage) {
+          analyzeImage(firstImage.blob)
+            .then((v) => {
+              const sug = suggestFromVision(v);
+              if (!sug.tags.length) return;
+              setState((s) => {
+                const rec = s.records.find((r) => r.id === rawRecord.id);
+                if (!rec) return s;
+                const theme = rec.theme === "自然" && sug.theme ? sug.theme : rec.theme;
+                const mood = rec.mood === "平静" && sug.mood ? sug.mood : rec.mood;
+                const caption = rec.caption || captionFor(rec.place || "远方", theme, mood);
+                return {
+                  ...s,
+                  records: s.records.map((r) =>
+                    r.id === rawRecord.id
+                      ? { ...r, theme, mood, caption, aiTags: sug.tags }
+                      : r,
+                  ),
+                };
+              });
+            })
+            .catch(() => {});
+        }
       }
       return next;
     } finally {
@@ -631,15 +659,42 @@ function RecordCard({ r, setSelected, setPage }) {
 function Footprints({ state, setPage, setSelected, selected, setState, setToast }) {
   const [mode, setMode] = useState(selected ? "map" : "globe"),
     [focus, setFocus] = useState(state.records.find((r) => r.id === selected));
+  const openPoint = (r) => {
+    setFocus(r);
+    setMode("map");
+  };
   const [tracking, setTracking] = useState(false);
   const [gpsState, setGpsState] = useState("stopped");
   const [gpsError, setGpsError] = useState("");
+  const [locating, setLocating] = useState("");
   const stopRef = useRef(null);
+  const busyRef = useRef(false);
+  const abortRef = useRef(null);
 
-  const track = state.track || { lit: {}, last: null, total: 0 };
+  const track = state.track || { cities: {}, last: null, total: 0 };
   const litN = litCount(track);
+  const trackRef = useRef(track);
+  trackRef.current = track;
 
-  useEffect(() => () => stopRef.current?.(), []);
+  useEffect(() => () => { stopRef.current?.(); abortRef.current?.abort(); }, []);
+
+  async function resolveCity(lat, lng) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setLocating("正在识别所在城市…");
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const city = await reverseCity(lat, lng, ac.signal);
+    busyRef.current = false;
+    setLocating("");
+    if (!city) { setGpsError("暂时无法识别所在城市（网络或限流），继续走动会重试"); return; }
+    setGpsError("");
+    setState((s) => {
+      const r = lightCity(s.track, city);
+      return r.added ? { ...s, track: r.track } : s;
+    });
+  }
 
   function startTracking() {
     setGpsError("");
@@ -648,10 +703,12 @@ function Footprints({ state, setPage, setSelected, selected, setState, setToast 
     setTracking(true);
     stopRef.current = watchPosition(
       (lat, lng, accuracy) => {
-        setState((s) => {
-          const { track: t } = recordPoint(s.track, lat, lng, accuracy);
-          return { ...s, track: t };
-        });
+        // 先基于最新 track 计算（setState 的 updater 是异步的）
+        const prev = trackRef.current || { cities: {}, last: null, total: 0 };
+        const r = recordPoint(prev, lat, lng, accuracy);
+        trackRef.current = r.track;
+        setState((s) => ({ ...s, track: r.track }));
+        if (r.needCity) resolveCity(lat, lng);
       },
       (err) => {
         setGpsError(err?.message || "定位失败");
@@ -665,11 +722,9 @@ function Footprints({ state, setPage, setSelected, selected, setState, setToast 
     stopRef.current?.();
     stopRef.current = null;
     setTracking(false);
+    setLocating("");
   }
-  const openPoint = (r) => {
-    setFocus(r);
-    setMode("map");
-  };
+
   return (
     <div className="page footprints-page">
       <div className="footprint-head">
@@ -697,10 +752,10 @@ function Footprints({ state, setPage, setSelected, selected, setState, setToast 
         <div className="track-info">
           <span className="track-dot" data-on={tracking ? "1" : "0"} />
           <div>
-            <strong>{tracking ? "正在点亮…" : "点亮足迹"}</strong>
+            <strong>{tracking ? (locating || "正在点亮…") : "点亮足迹"}</strong>
             <small>
-              {litN ? `已点亮 ${litN} 个区域` : "打开定位，走过的地方会被点亮"}
-              {track.last ? ` · 最后定位 ${track.last.lat.toFixed(4)}, ${track.last.lng.toFixed(4)}` : ""}
+              {litN ? `已点亮 ${litN} 座城市` : "打开定位，走过的地方会被点亮"}
+              {track.last ? ` · 最后定位 ${nearestCity(track.last.lat, track.last.lng)?.name || `${track.last.lat.toFixed(2)}, ${track.last.lng.toFixed(2)}`}` : ""}
             </small>
           </div>
         </div>
@@ -712,10 +767,21 @@ function Footprints({ state, setPage, setSelected, selected, setState, setToast 
         </button>
       </div>
       {gpsError && <p className="track-error">定位不可用：{gpsError}。请确认已允许定位，并在 HTTPS 或 localhost 下访问。</p>}
+      {litN > 0 && (
+        <div className="lit-cities" aria-label="已点亮城市">
+          <span className="lit-cities-label">已点亮</span>
+          {litCities(track).map((c) => (
+            <span key={c.name} className="lit-city" title={`${c.lat.toFixed(2)}, ${c.lng.toFixed(2)}`}>
+              <i className="lit-dot" aria-hidden="true" />
+              {c.name}
+            </span>
+          ))}
+        </div>
+      )}
       {mode === "globe" ? (
-        <Globe records={state.records} onPick={openPoint} />
+        <Globe records={state.records} onPick={openPoint} lit={litCities(track)} />
       ) : (
-        <TravelMap records={state.records} focus={focus} onRecord={setFocus} lit={state.track?.lit} />
+        <TravelMap records={state.records} focus={focus} onRecord={setFocus} lit={litCities(track)} />
       )}{" "}
       {focus && mode === "map" && (
         <button
@@ -825,3 +891,11 @@ function Empty({ title, text, action }) {
 }
 
 createRoot(document.getElementById("root")).render(<App />);
+
+
+// PWA：注册 service worker（仅生产构建），实现离线可开
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}

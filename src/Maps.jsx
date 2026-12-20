@@ -4,7 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MapPin, ArrowUpRight, Globe2 } from "lucide-react";
 import { validLocation } from "./model.js";
-export function Globe({ records, onPick, compact = false }) {
+export function Globe({ records, onPick, lit = [], compact = false }) {
   const ref = useRef(),
     pick = useRef(onPick);
   pick.current = onPick;
@@ -51,9 +51,10 @@ export function Globe({ records, onPick, compact = false }) {
     );
     group.add(atmosphere);
     const markers = [];
-    located.forEach((r) => {
-      const phi = ((90 - r.lat) * Math.PI) / 180,
-        theta = ((Number(r.lon) + 180) * Math.PI) / 180;
+    // 统一的黄标：记录与点亮城市共用同一套几何/材质，肉眼完全一致
+    const addMarker = (lat, lng, record) => {
+      const phi = ((90 - lat) * Math.PI) / 180,
+        theta = ((Number(lng) + 180) * Math.PI) / 180;
       const pos = new THREE.Vector3(
         -Math.sin(phi) * Math.cos(theta),
         Math.cos(phi),
@@ -64,9 +65,9 @@ export function Globe({ records, onPick, compact = false }) {
         new THREE.MeshBasicMaterial({ color: 0xffd689 }),
       );
       marker.position.copy(pos).multiplyScalar(1.025);
-      marker.userData.record = r;
+      if (record) marker.userData.record = record;
       group.add(marker);
-      markers.push(marker);
+      if (record) markers.push(marker);
       const halo = new THREE.Mesh(
         new THREE.RingGeometry(0.035, 0.045, 24),
         new THREE.MeshBasicMaterial({
@@ -79,6 +80,12 @@ export function Globe({ records, onPick, compact = false }) {
       halo.position.copy(pos).multiplyScalar(1.025);
       halo.lookAt(pos.clone().multiplyScalar(2));
       group.add(halo);
+    };
+    located.forEach((r) => addMarker(r.lat, r.lon, r));
+    // 点亮的城市：同款黄标（不绑定记录，只做视觉标记）
+    (lit || []).forEach((c) => {
+      if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return;
+      addMarker(c.lat, c.lng);
     });
     let dragging = false,
       lastX = 0,
@@ -159,7 +166,7 @@ export function Globe({ records, onPick, compact = false }) {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [records]);
+  }, [records, lit]);
   return (
     <div className={"globe-wrap " + (compact ? "compact-globe" : "")}>
       <div className="globe-heading">
@@ -225,12 +232,42 @@ export function TravelMap({
       2,
     );
     mapRef.current = map;
-    const tiles = L.tileLayer(
-      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-      { attribution: "© OpenStreetMap contributors", maxZoom: 19 },
-    ).addTo(map);
-    tiles.on("tileerror", () => setTileError(true));
-    tiles.on("tileload", () => setTileError(false));
+    // 底图源链：OSM 官方瓦片在部分网络不可达（整块白板），依次降级到 Esri / 高德。
+    // Esri 为 WGS84，与项目记录的 GPS 坐标对齐；高德为 GCJ-02，仅作最后的可用性兜底。
+    const TILE_SOURCES = [
+      {
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+        options: { attribution: "Tiles © Esri", maxZoom: 19 },
+      },
+      {
+        url: "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}",
+        options: { attribution: "© 高德地图", subdomains: "1234", maxZoom: 18 },
+      },
+      {
+        url: "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
+        options: { attribution: "© OpenStreetMap contributors", maxZoom: 19 },
+      },
+    ];
+    let sourceIdx = 0;
+    let activeTiles = null;
+    let failedTiles = 0;
+    const attachTiles = () => {
+      const src = TILE_SOURCES[sourceIdx];
+      const layer = L.tileLayer(src.url, src.options).addTo(map);
+      activeTiles = layer;
+      layer.on("tileerror", () => {
+        failedTiles += 1;
+        setTileError(true);
+        if (failedTiles >= 3 && sourceIdx < TILE_SOURCES.length - 1) {
+          failedTiles = 0;
+          map.removeLayer(layer);
+          sourceIdx += 1;
+          attachTiles();
+        }
+      });
+      layer.on("tileload", () => setTileError(false));
+    };
+    attachTiles();
     let chosen;
     const located = records.filter((r) => validLocation(r.lat, r.lon));
     located.forEach((r) => {
@@ -247,32 +284,24 @@ export function TravelMap({
         .bindTooltip(popup)
         .on("click", () => recordRef.current?.(r));
     });
-    // 已点亮的区域：按 0.002° 网格绘制半透明方块
-    const litCells = Object.values(lit || {});
-    if (litCells.length) {
-      const STEP = 0.002;
-      const renderer = L.canvas({ padding: 0.5 });
-      litCells.forEach((c) => {
-        if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return;
-        L.rectangle(
-          [
-            [c.lat - STEP / 2, c.lng - STEP / 2],
-            [c.lat + STEP / 2, c.lng + STEP / 2],
-          ],
-          {
-            renderer,
-            stroke: false,
-            fillColor: "#5b7cfa",
-            fillOpacity: 0.32,
-            interactive: false,
-          },
-        ).addTo(map);
-      });
-    }
-    if (litCells.length) {
+    // 已点亮的城市：金色标记 + 小光环，与「点亮」语义一致
+    const litCities = Array.isArray(lit) ? lit : Object.values(lit || {});
+    litCities.forEach((c) => {
+      if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return;
+      L.circleMarker([c.lat, c.lng], {
+        radius: 7,
+        color: "#fff",
+        weight: 3,
+        fillColor: "#ffd689",
+        fillOpacity: 1,
+      })
+        .addTo(map)
+        .bindTooltip(c.name || "已点亮");
+    });
+    if (litCities.length) {
       map.fitBounds(
-        litCells.map((c) => [c.lat, c.lng]),
-        { padding: [45, 45], maxZoom: 16 },
+        litCities.map((c) => [c.lat, c.lng]),
+        { padding: [45, 45], maxZoom: 15 },
       );
     } else if (located.length) {
       map.fitBounds(located.map((r) => [r.lat, r.lon]), { padding: [45, 45], maxZoom: 7 });

@@ -91,7 +91,7 @@ export function clipFromAsset(a) {
 export function initialState() {
   return {
     profile: { name: "旅行家", bio: "走慢一点，世界会更近一点。", avatar: "", background: "aurora", customBackground: "" },
-    track: { lit: {}, last: null, total: 0 },
+    track: { cities: {}, last: null, total: 0 },
     records: [
       {
         id: "demo-1",
